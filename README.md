@@ -30,7 +30,7 @@ Test-set corpus BLEU (sacreBLEU, beam size 4) and per-token cross-entropy on the
 - **The Transformer is under-fitted, not over-fitted.** Train and validation loss are still falling together at epoch 10 (2.13 / 2.29). It is probably capacity- and schedule-limited (tiny model, 10 epochs, constant LR with no warmup).
 - **The LSTM over-fits after epoch 4.** Validation loss bottoms out at 1.156 and then creeps up to 1.20 while train loss goes to 0.06. The reported LSTM numbers use the epoch-4 checkpoint.
 - **Training time is not an architecture comparison.** The LSTM trained ~28× slower per epoch, but the notebook output shows `Device: cpu`, and the LSTM encoder is a Python loop over time steps and the decoder runs one step at a time. A GPU run and cuDNN LSTM layers would change this a lot. Inference speed was **not measured**.
-- Single run, single seed (`SEED = 42`), no confidence intervals. Differences of a few BLEU points should not be trusted; a 34-point gap is large enough to be a real effect of this configuration.
+- Single run, single seed (`SEED = 42`), no confidence intervals, and a test set of only 486 sentences. Differences of a few BLEU points should not be trusted; a 34-point gap is large enough to be a real effect of this configuration.
 
 ### BLEU caveat
 
@@ -116,24 +116,31 @@ Decoder input is `BOS + target`, decoder output is `target + EOS` (teacher forci
 
 - **Source:** a French–English parallel corpus (`parallel_en_fr_corpus`) distributed as part of the course resources for the assignment (Alexandria University, Faculty of Engineering, NLP, Spring 2026). It was provided, not collected or built for this project, and the assignment does not name the original corpus. Dataset and tokenizers download: [course resources folder (Google Drive)](https://drive.google.com/drive/folders/1F6JLDU6EBGWgxps4sP7b4JJIS6OosVTW?usp=sharing).
 - **Format:** a Hugging Face dataset saved with `save_to_disk`, loaded with `datasets.load_from_disk`. It has `train`, `validation` and `test` splits and the columns `text_fr` and `text_en`.
-- **Split sizes:** fixed by the course-provided splits; the notebook does not print them (to get them, run `{k: len(v) for k, v in dataset.items()}` after `load_from_disk`).
+- **Split sizes (sentence pairs):** train 8,701 · validation 485 · test 486 (printed by `build_dataloaders` when the data loads). This is a small corpus, which helps explain the Transformer's weak results and the LSTM's early over-fitting.
 - **Tokenizers:** two pre-trained BPE tokenizers (French and English) provided with the assignment, loaded as `PreTrainedTokenizerFast` from the local folders `tokenizer_fr` and `tokenizer_en`. Vocabulary size is **3,200 each**. They were **not trained in this project**; the `transformers` package is used for tokenisation only.
 - The sentences are short, lowercased and punctuation-spaced (see the examples above).
 - **The dataset and tokenizers are not part of this repository** (they are course material). To reproduce the results, download `parallel_en_fr_corpus`, `tokenizer_fr` and `tokenizer_en` from the link above and point `Config` at them.
 
 ## How to run
 
-The notebook is written for Colab: the first cell mounts Google Drive and `pip install`s `sacrebleu`.
+The notebook sets a single `DATA_ROOT` folder in its first cell. All paths (`data_dir`, `ckpt_dir`, the two tokenizers and the demo checkpoints) are derived from it.
 
-1. Install dependencies: `pip install -r requirements.txt`
-2. Edit the paths in the `Config` class (cell "1. Unified Configuration"):
-   ```python
-   data_dir      = ".../parallel_en_fr_corpus"   # HF dataset saved with save_to_disk
-   ckpt_dir      = ".../checkpoints"
-   tokenizer_src = ".../tokenizer_fr"
-   tokenizer_tgt = ".../tokenizer_en"
-   ```
-   If you run locally, also remove or skip the `google.colab` Drive-mount cell.
+- **On Colab with Drive:** the first cell mounts Drive and uses `/content/drive/MyDrive/proj4_NLP/dataset`. Put `parallel_en_fr_corpus/`, `tokenizer_fr/` and `tokenizer_en/` there (checkpoints are written to `checkpoints/` in the same folder).
+- **On Kaggle:** see the steps below. The notebook finds `parallel_en_fr_corpus/` under `/kaggle/input` automatically and writes checkpoints to `/kaggle/working/checkpoints`.
+- **Locally / elsewhere:** `DATA_ROOT` falls back to the `NMT_DATA_ROOT` environment variable, or `./dataset`. Download the three folders from the link above into it; checkpoints go in `DATA_ROOT/checkpoints`.
+
+### Running on Kaggle
+
+1. Download the course folder from the link above and keep `parallel_en_fr_corpus/`, `tokenizer_fr/` and `tokenizer_en/` together in one folder.
+2. On Kaggle: **Create → New Dataset**, upload that folder (Kaggle keeps the subfolders), and publish it as private.
+3. **Create → New Notebook → File → Import Notebook**, and upload `nmt-transformer-vs-lstm.ipynb`.
+4. In the notebook sidebar: **Add Input** and attach your dataset. In **Settings**, set **Accelerator** to a GPU (T4 / P100) and turn **Internet** on (needed for the `pip install` in the first cell).
+5. **Run All**. The first cell prints `DATA_ROOT` (under `/kaggle/input/...`) and `CKPT_DIR` (`/kaggle/working/checkpoints`). Checkpoints and curve images appear in the notebook's **Output** tab, so they survive after the session ends if you save a version.
+
+### Steps (any environment)
+
+1. Install dependencies: `pip install -r requirements.txt` (the first cell also runs `pip install sacrebleu datasets`).
+2. Make sure `DATA_ROOT` contains `parallel_en_fr_corpus/`, `tokenizer_fr/` and `tokenizer_en/`.
 3. Run all cells. The main cell does:
    ```python
    tok_src, tok_tgt = load_tokenizers(cfg.tokenizer_src, cfg.tokenizer_tgt)
@@ -143,7 +150,7 @@ The notebook is written for Colab: the first cell mounts Google Drive and `pip i
    lstm_model, lstm_bleu, lstm_history = train_lstm_pipeline(cfg, tok_src, tok_tgt, train_loader, val_loader, test_loader)
    ```
    Each pipeline trains, saves the best checkpoint to `ckpt_dir`, reloads it and reports test BLEU.
-4. The remaining cells run a translation demo, attention plots and the comparison plots. They load the checkpoints from `ckpt_dir` (the paths are hard-coded to the author's Drive; update them).
+4. The remaining cells run a translation demo, attention plots and the comparison plots. They load the checkpoints from `cfg.ckpt_dir` and the dataset from `cfg.data_dir`.
 
 ## Repository contents
 
