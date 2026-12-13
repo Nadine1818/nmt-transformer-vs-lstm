@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Model checkpoints and generated curves written by the notebook
+*.pt
+transformer_curve.png
+lstm_curve.png
+
+# Local tooling
+.github/modernize/
+.claude/
